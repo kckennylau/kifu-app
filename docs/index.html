@@ -55,7 +55,7 @@
 
 <dialog id="infoDlg">
   <form method="dialog">
-    <div class="bar"><h2 id="infoTitle"></h2><button type="button" class="close">Cancel</button></div>
+    <div class="bar"><h2 id="infoTitle"></h2><button class="primary" id="infoOk"></button></div>
     <div id="newOnly" class="grid">
       <label>Board<select name="SZ"><option>19</option><option>13</option><option>9</option></select></label>
       <label>Handicap<select name="HA"><option value="0">None</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select></label>
@@ -71,7 +71,7 @@
       <label>Place<input name="PC" autocomplete="off"></label><label>Date<input name="DT" autocomplete="off"></label>
     </div>
     <datalist id="rules"><option>Japanese</option><option>Chinese</option><option>AGA</option><option>NZ</option></datalist>
-    <button class="primary big" id="infoOk"></button>
+    <button type="button" class="close cancel big">Cancel</button>
   </form>
 </dialog>
 
