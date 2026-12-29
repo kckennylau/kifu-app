@@ -184,7 +184,9 @@ canvas.addEventListener('pointerup', (e) => {
 canvas.addEventListener('pointercancel', (e) => {
   if (e.pointerId === pointer) { pointer = null; target = -1; paint(); }
 });
-for (const t of ['touchstart', 'touchmove']) canvas.addEventListener(t, (e) => e.preventDefault(), { passive: false });
+for (const t of ['touchstart', 'touchmove', 'touchend']) canvas.addEventListener(t, (e) => e.preventDefault(), { passive: false });
+// iOS zooms on double tap and pinch unless told not to, in more than one way.
+for (const t of ['dblclick', 'gesturestart']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
 
 $('pass').onclick = () => {
   const two = pos.last?.p === -1;

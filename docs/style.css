@@ -1,11 +1,11 @@
 :root { --bg:#f4f1ea; --ink:#23201b; --soft:#6d665b; --line:#d9d2c4; --card:#fffdf8; --accent:#a8321f; }
-* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+* { box-sizing:border-box; touch-action:pan-x pan-y; -webkit-tap-highlight-color:transparent; }
 [hidden] { display:none !important; }
 html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:16px/1.35 -apple-system,system-ui,"Segoe UI",sans-serif; }
 body { display:flex; flex-direction:column; overflow:hidden; overscroll-behavior:none; -webkit-user-select:none; user-select:none;
   padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
 button,input,select { font:inherit; color:inherit; }
-button { min-height:44px; padding:0 12px; border:1px solid var(--line); border-radius:9px; background:var(--card); touch-action:manipulation; }
+button { min-height:44px; padding:0 12px; border:1px solid var(--line); border-radius:9px; background:var(--card); }
 button:active { background:var(--line); }
 button:disabled { opacity:.38; }
 button:focus-visible,input:focus-visible,select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
