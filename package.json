@@ -1,0 +1,9 @@
+{
+  "name": "kifu-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "serve": "python -m http.server 8080 --bind 127.0.0.1 --directory docs"
+  }
+}

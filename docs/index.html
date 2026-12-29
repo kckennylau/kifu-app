@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kifu</title>
+<meta name="theme-color" content="#f4f1ea">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kifu">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <button id="games">Games</button>
+  <button id="title" aria-label="Edit game details"></button>
+  <button id="share">Export</button>
+</header>
+<main>
+  <div id="players">
+    <div class="player" id="pb"><i class="stone b"></i><span class="name"></span><span class="cap"></span></div>
+    <div class="player" id="pw"><i class="stone w"></i><span class="name"></span><span class="cap"></span></div>
+  </div>
+  <canvas id="board" role="img" aria-label="Go board"></canvas>
+  <div id="status" role="status"></div>
+  <div id="nav">
+    <button id="prev" aria-label="Previous move">◀&#xFE0E;</button>
+    <input id="slider" type="range" min="0" value="0" aria-label="Move number">
+    <button id="next" aria-label="Next move">▶&#xFE0E;</button>
+  </div>
+  <div id="actions">
+    <button id="undo">Undo</button>
+    <button id="fix">Fix move</button>
+    <button id="pass">Pass</button>
+    <button id="end">End</button>
+    <button id="place" class="primary" hidden>Place</button>
+  </div>
+</main>
+<div id="toast" role="alert" hidden><span></span><button hidden></button></div>
+
+<dialog id="gamesDlg">
+  <div class="bar"><h2>Games</h2><button class="close">Done</button></div>
+  <div class="row"><button id="new" class="primary">New game</button><button id="import">Import file</button><button id="paste">Paste SGF</button></div>
+  <input id="file" type="file" multiple hidden>
+  <ul id="list"></ul>
+  <h3>Move entry</h3>
+  <label class="check"><input type="checkbox" id="optAbove"> Crosshair sits above my finger</label>
+  <label class="check"><input type="checkbox" id="optConfirm"> Confirm each move with a Place button</label>
+</dialog>
+
+<dialog id="infoDlg">
+  <form method="dialog">
+    <div class="bar"><h2 id="infoTitle"></h2><button type="button" class="close">Cancel</button></div>
+    <div id="newOnly" class="grid">
+      <label>Board<select name="SZ"><option>19</option><option>13</option><option>9</option></select></label>
+      <label>Handicap<select name="HA"><option value="0">None</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select></label>
+      <label class="check wide"><input type="checkbox" name="free"> Place handicap stones myself</label>
+    </div>
+    <div class="grid">
+      <label>Black<input name="PB" autocomplete="off"></label><label>Rank<input name="BR" autocomplete="off"></label>
+      <label>White<input name="PW" autocomplete="off"></label><label>Rank<input name="WR" autocomplete="off"></label>
+      <label>Komi<input name="KM" inputmode="decimal" autocomplete="off"></label>
+      <label>Rules<input name="RU" list="rules" autocomplete="off"></label>
+      <label>Event<input name="EV" autocomplete="off"></label><label>Round<input name="RO" autocomplete="off"></label>
+      <label>Place<input name="PC" autocomplete="off"></label><label>Date<input name="DT" autocomplete="off"></label>
+    </div>
+    <datalist id="rules"><option>Japanese</option><option>Chinese</option><option>AGA</option><option>NZ</option></datalist>
+    <button class="primary big" id="infoOk"></button>
+  </form>
+</dialog>
+
+<dialog id="endDlg">
+  <div class="bar"><h2>End game</h2><button class="close">Cancel</button></div>
+  <div class="stack">
+    <button data-re="W+R">Black resigns</button><button data-re="B+R">White resigns</button>
+    <button data-re="W+T">Black loses on time</button><button data-re="B+T">White loses on time</button>
+    <button data-re="?">Finish without a result</button>
+  </div>
+</dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
