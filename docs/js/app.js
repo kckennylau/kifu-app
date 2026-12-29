@@ -1,6 +1,7 @@
 import * as C from './core.js';
 import { layout, draw, branchLetter } from './board.js';
 import { drawTree } from './tree.js';
+import { drawImage, movesIn } from './image.js';
 import * as store from './store.js';
 import { createLibrary } from './library.js';
 
@@ -14,6 +15,7 @@ let cur;             // current node
 let pos;             // position at cur
 let target = -1;     // point of the see-through stone, waiting for a second tap
 let fixing = false;  // choosing a new point for the current move
+let scoring = null;  // { dead: Set, area } while counting the score
 let L;               // board layout
 const opt = { sort: 'manual' };
 try { Object.assign(opt, JSON.parse(localStorage.getItem('kifu-options'))); } catch { /* defaults */ }
@@ -59,25 +61,48 @@ function load(rec) {
     cur.sel = i; cur = cur.children[i];
   }
   localStorage.setItem('kifu-current', rec.id);
-  fixing = false; target = -1;
+  fixing = false; target = -1; scoring = null;
   resize();
 }
 function goto(node) {
   cur = node;
   for (let n = node; n.parent; n = n.parent) n.parent.sel = n.parent.children.indexOf(n);
-  fixing = false; target = -1;
+  fixing = false; target = -1; scoring = null;
   render();
 }
 
 // ---------- drawing ----------
 function resize() {
   // Whatever height the fixed rows do not need is available to the board.
-  const others = [...document.querySelectorAll('#players,#status,#nav,#actions')].reduce((h, e) => h + e.offsetHeight, 0);
+  const others = [...document.querySelectorAll('#players,#status,#nav,#actions,#scoring')].reduce((h, e) => h + e.offsetHeight, 0);
   const main = document.querySelector('main');
   L = layout(canvas, Math.floor(Math.min(main.clientWidth, main.clientHeight - others)), size());
   render();
 }
+function countScore() {
+  const rules = prop('RU');
+  return C.score(pos, scoring.dead, {
+    area: scoring.area, komi: parseFloat(prop('KM')) || 0,
+    bonus: C.handicapBonus(rules, parseInt(prop('HA'), 10) || 0),
+  });
+}
+function paintScore() {
+  const s = countScore(), what = scoring.area ? 'stones' : 'prisoners';
+  draw(canvas, L, { board: pos.board, dead: scoring.dead, owner: s.owner, target: -1, moving: -1 });
+  const parts = (c) => `${s.territory[c]} territory + ${s.second[c]} ${what}`;
+  const extra = Math.round((s.white - s.territory[C.WHITE] - s.second[C.WHITE]) * 100) / 100;
+  const bonus = scoring.area && C.handicapBonus(prop('RU'), parseInt(prop('HA'), 10) || 0);
+  $('scoreB').textContent = `Black ${s.black} = ${parts(C.BLACK)}`;
+  $('scoreW').textContent = `White ${s.white} = ${parts(C.WHITE)} + ${extra} komi${bonus ? ' & handicap' : ''}`;
+  $('scoreMethod').textContent = scoring.area ? 'Area' : 'Territory';
+  $('scoreSave').textContent = `Save ${s.result === '0' ? 'draw' : s.result}`;
+  $('status').textContent = 'Tap dead stones to remove them';
+  $('status').classList.remove('warn');
+}
 function paint() {
+  for (const id of ['nav', 'actions']) $(id).hidden = !!scoring;
+  $('scoring').hidden = !scoring;
+  if (scoring) return paintScore();
   const s = size(), b = base(), m = C.moveOf(cur, s);
   draw(canvas, L, {
     board: b.board, last: b.last, target, targetColor: entryColor(),
@@ -166,6 +191,13 @@ function pointAt(e) {
 let pointer = null, confirming = false;
 canvas.addEventListener('pointerdown', (e) => {
   if (pointer !== null || e.button > 0) return;
+  if (scoring) {
+    const p = pointAt(e);
+    if (p < 0 || !pos.board[p]) return;
+    const dead = !scoring.dead.has(p);
+    for (const q of C.regionStones(pos.board, p, size())) scoring.dead[dead ? 'add' : 'delete'](q);
+    return paint();
+  }
   if (locked() && !fixing) return toast('Game finished. Go back to try a branch, or tap Reopen.');
   pointer = e.pointerId;
   canvas.setPointerCapture(pointer);
@@ -234,10 +266,37 @@ $('end').onclick = () => {
   if (!finished()) return $('endDlg').showModal();
   setProp('RE', ''); render(); save();
 };
-$('endDlg').addEventListener('click', (e) => {
-  const re = e.target.dataset?.re;
-  if (re) { setProp('RE', re); $('endDlg').close(); target = -1; render(); save(); }
-});
+function finish(re) {
+  setProp('RE', re); $('endDlg').close();
+  target = -1; scoring = null;
+  render(); save();
+}
+$('endDlg').addEventListener('click', (e) => { if (e.target.dataset?.re) finish(e.target.dataset.re); });
+$('scoreForm').elements.winner.onchange = (e) => { $('scoreForm').elements.points.disabled = e.target.value === '0'; };
+$('scoreForm').elements.points.oninput = (e) => e.target.setCustomValidity('');
+$('scoreForm').onsubmit = (e) => {
+  e.preventDefault();
+  const { winner, points } = e.target.elements;
+  if (winner.value === '0') return finish('0');
+  const text = points.value.trim().replace(',', '.');
+  if (!/^\d+(\.\d+)?$/.test(text) || !(+text > 0)) {
+    points.setCustomValidity('Enter the winning margin, such as 3.5');
+    return points.reportValidity();
+  }
+  finish(`${winner.value}+${+text}`);
+};
+$('count').onclick = () => {
+  $('endDlg').close();
+  // The result belongs to the recorded game, so count where that ends.
+  let end = game.root;
+  while (end.children.length) end = end.children[0];
+  goto(end);
+  scoring = { dead: new Set(), area: C.usesArea(prop('RU')) };
+  paint();
+};
+$('scoreCancel').onclick = () => { scoring = null; render(); };
+$('scoreMethod').onclick = () => { scoring.area = !scoring.area; paint(); };
+$('scoreSave').onclick = () => finish(countScore().result);
 for (const [id, by] of [['first', -Infinity], ['back10', -10], ['prev', -1], ['next', 1], ['fwd10', 10], ['last', Infinity]])
   $(id).onclick = () => {
     const line = C.lineThrough(cur), at = C.pathTo(cur).length - 1;
@@ -280,7 +339,7 @@ $('infoDlg').querySelector('form').onsubmit = (e) => {
   if (creating) {
     const root = C.makeNode(null, { GM: ['1'], FF: ['4'], CA: ['UTF-8'], AP: ['Kifu'], SZ: [v.SZ.value] });
     game = { id: store.newId(), root, free: v.free.checked, folder: library.folder(), order: -Date.now() };
-    cur = root; fixing = false; target = -1;
+    cur = root; fixing = false; target = -1; scoring = null;
     const ha = +v.HA.value;
     if (ha) {
       root.props.HA = [String(ha)];
@@ -352,19 +411,59 @@ $('paste').onclick = async () => {
   try { text = await navigator.clipboard.readText(); } catch { text = prompt('Paste the SGF text here'); }
   if (text) importTexts([{ name: 'Pasted text', text }]);
 };
-$('share').onclick = async () => {
-  const p = game.root.props, sgf = C.writeSgf(game.root);
-  const name = (p.GN?.[0]?.trim() || [p.DT?.[0], p.PB?.[0] || 'Black', 'vs', p.PW?.[0] || 'White'].filter(Boolean).join(' ')).replace(/[\\/:*?"<>|\n]/g, '-') + '.sgf';
-  for (const type of ['application/x-go-sgf', 'text/plain']) {
-    const files = [new File([sgf], name, { type })];
+const fileName = (ext) => {
+  const p = game.root.props;
+  return (p.GN?.[0]?.trim() || [p.DT?.[0], p.PB?.[0] || 'Black', 'vs', p.PW?.[0] || 'White'].filter(Boolean).join(' '))
+    .replace(/[\\/:*?"<>|\n]/g, '-') + ext;
+};
+// Opens the share sheet, trying each file type in turn, or downloads instead.
+async function share(data, name, types) {
+  for (const type of types) {
+    const files = [new File([data], name, { type })];
     if (!navigator.canShare?.({ files })) continue;
     try { await navigator.share({ files }); return; } catch (e) { if (e.name === 'AbortError') return; break; }
   }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([sgf], { type: 'application/x-go-sgf' }));
+  a.href = URL.createObjectURL(new Blob([data], { type: types[0] }));
   a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+$('shareSgf').onclick = () => share(C.writeSgf(game.root), fileName('.sgf'), ['application/x-go-sgf', 'text/plain']);
+
+// The image is made before Share is tapped: iOS only allows sharing right after a tap.
+let image = null, imageJob = 0;
+// The line on screen: the whole game, or the branch being viewed.
+const imageLine = () => {
+  if (C.branchStart(cur)) return C.lineThrough(cur);
+  let end = game.root;
+  while (end.children.length) end = end.children[0];
+  return C.pathTo(end);
 };
+async function makeImage() {
+  const job = ++imageJob, line = imageLine(), last = movesIn(line, size());
+  const read = (id, fallback) => Math.max(1, Math.min(last, parseInt($(id).value, 10) || fallback));
+  const from = read('imgFrom', 1), to = Math.max(from, read('imgTo', last));
+  $('shareImg').disabled = true;
+  try {
+    const blob = await drawImage(game.root, line, size(), from, to);
+    if (job !== imageJob) return;
+    image = blob;
+    URL.revokeObjectURL($('preview').src);
+    $('preview').src = URL.createObjectURL(blob);
+    $('shareImg').disabled = false;
+  } catch (e) { $('imageHint').textContent = e.message; }
+}
+$('share').onclick = () => {
+  const last = movesIn(imageLine(), size()), ready = finished() && last > 0;
+  $('imagePart').hidden = !ready;
+  $('imageHint').textContent = !finished() ? 'Available once the game is finished. Tap Finish first.'
+    : !last ? 'This game has no moves.' : C.branchStart(cur) ? 'Showing the branch you are in.' : 'Showing the main line.';
+  $('imgFrom').value = 1; $('imgTo').value = last;
+  $('exportDlg').showModal();
+  if (ready) makeImage();
+};
+for (const id of ['imgFrom', 'imgTo']) $(id).oninput = makeImage;
+$('shareImg').onclick = () => image && share(image, fileName('.png'), ['image/png']);
 for (const b of document.querySelectorAll('.close')) b.onclick = () => b.closest('dialog').close();
 
 // ---------- start ----------

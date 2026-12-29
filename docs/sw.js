@@ -1,7 +1,7 @@
 // Change VERSION on every release: it makes phones fetch the new files.
-const VERSION = 'kifu-6';
+const VERSION = 'kifu-7';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
-  'js/app.js', 'js/board.js', 'js/core.js', 'js/library.js', 'js/store.js', 'js/tree.js'];
+  'js/app.js', 'js/board.js', 'js/core.js', 'js/image.js', 'js/library.js', 'js/store.js', 'js/tree.js'];
 self.addEventListener('install', (e) => {
   self.skipWaiting();
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));

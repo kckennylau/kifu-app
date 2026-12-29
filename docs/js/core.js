@@ -191,6 +191,54 @@ export function handicapPoints(size, n) {
   return pts.map(([x, y]) => y * size + x);
 }
 
+// ---------- scoring ----------
+// Points reachable from `start` through its own colour and empty points: the
+// stones that live or die together in a finished position.
+export function regionStones(board, start, size) {
+  const color = board[start], seen = new Set([start]), todo = [start], stones = [];
+  while (todo.length) {
+    const p = todo.pop();
+    if (board[p]) stones.push(p);
+    for (const q of neighbours(p, size))
+      if (!seen.has(q) && (!board[q] || board[q] === color)) { seen.add(q); todo.push(q); }
+  }
+  return stones;
+}
+export const usesArea = (rules) => /chin|aga|nz|zealand|ing\b|area|tromp/i.test(rules);
+// Extra points White gets for handicap stones under area scoring.
+export const handicapBonus = (rules, ha) =>
+  ha < 2 ? 0 : /aga/i.test(rules) ? ha - 1 : /chin/i.test(rules) ? ha : 0;
+
+// dead: Set of points. Returns owner of each point and both totals.
+export function score(pos, dead, { area, komi = 0, bonus = 0 }) {
+  const { size } = pos, board = pos.board.slice(), owner = new Uint8Array(size * size);
+  const stones = [0, 0, 0], territory = [0, 0, 0], prisoners = pos.captures.slice();
+  for (const p of dead) { prisoners[3 - board[p]]++; board[p] = 0; }
+  const seen = new Set();
+  for (let p = 0; p < board.length; p++) {
+    if (board[p]) { stones[board[p]]++; continue; }
+    if (seen.has(p)) continue;
+    const region = [p];
+    let borders = 0;
+    seen.add(p);
+    for (let i = 0; i < region.length; i++)
+      for (const q of neighbours(region[i], size)) {
+        if (board[q]) borders |= board[q];
+        else if (!seen.has(q)) { seen.add(q); region.push(q); }
+      }
+    if (borders === BLACK || borders === WHITE) {
+      territory[borders] += region.length;
+      for (const q of region) owner[q] = borders;
+    }
+  }
+  const second = area ? stones : prisoners;
+  const black = territory[BLACK] + second[BLACK];
+  const white = territory[WHITE] + second[WHITE] + komi + (area ? bonus : 0);
+  return { owner, territory, second, black, white, result: resultText(black - white) };
+}
+export const resultText = (margin) =>
+  margin === 0 ? '0' : `${margin > 0 ? 'B' : 'W'}+${Math.round(Math.abs(margin) * 100) / 100}`;
+
 // ---------- names ----------
 export const playersOf = (props) =>
   props.PB?.[0] || props.PW?.[0] ? `${props.PB?.[0] || 'Black'} – ${props.PW?.[0] || 'White'}` : '';

@@ -41,6 +41,10 @@
     <button id="end">Finish</button>
     <button id="tree">Tree</button>
   </div>
+  <div id="scoring" hidden>
+    <p id="scoreB"></p><p id="scoreW"></p>
+    <div><button id="scoreCancel">Cancel</button><button id="scoreMethod"></button><button id="scoreSave" class="primary"></button></div>
+  </div>
 </main>
 <div id="toast" role="alert" hidden><span></span><button hidden></button></div>
 
@@ -76,6 +80,21 @@
   </form>
 </dialog>
 
+<dialog id="exportDlg">
+  <div class="bar"><h2>Export</h2><button class="close">Done</button></div>
+  <button id="shareSgf" class="primary big">Share SGF file</button>
+  <h3>Image with move numbers</h3>
+  <p id="imageHint"></p>
+  <div id="imagePart">
+    <div class="enter">
+      <label>From move<input id="imgFrom" inputmode="numeric" autocomplete="off"></label>
+      <label>To move<input id="imgTo" inputmode="numeric" autocomplete="off"></label>
+      <button id="shareImg" class="primary">Share image</button>
+    </div>
+    <img id="preview" alt="Preview of the numbered game record">
+  </div>
+</dialog>
+
 <dialog id="treeDlg">
   <div class="bar"><h2>Branches</h2><button class="close">Done</button></div>
   <p id="treeHint"></p>
@@ -96,6 +115,13 @@
 
 <dialog id="endDlg">
   <div class="bar"><h2>Finish game</h2><button class="close">Cancel</button></div>
+  <button id="count" class="primary big">Count the score on the board</button>
+  <form id="scoreForm" class="enter">
+    <label>Winner<select name="winner"><option value="B">Black</option><option value="W">White</option><option value="0">Draw</option></select></label>
+    <label>By (points)<input name="points" inputmode="decimal" autocomplete="off" placeholder="3.5"></label>
+    <button>Save</button>
+  </form>
+  <h3>Without a score</h3>
   <div class="stack">
     <button data-re="W+R">Black resigns</button><button data-re="B+R">White resigns</button>
     <button data-re="W+T">Black loses on time</button><button data-re="B+T">White loses on time</button>

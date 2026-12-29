@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../docs/js/core.js';
 import { layoutTree } from '../docs/js/tree.js';
+import { diagram } from '../docs/js/image.js';
 
 const game = (size = 9) => C.makeNode(null, { GM: ['1'], SZ: [String(size)] });
 const at = (x, y, s = 9) => y * s + x;
@@ -102,4 +103,46 @@ test('branches: find, promote, delete', () => {
   assert.equal(C.branchStart(end), fork.children[1]);
   assert.equal(C.removeNode(C.branchStart(end)), fork);
   assert.equal(fork.children.length, 1);
+});
+// Black wall on column d, White wall on column f, one dead white stone at a9.
+const walls = () => {
+  const r = game(), col = (c) => [...'abcdefghi'].map((y) => c + y);
+  r.props.AB = col('d'); r.props.AW = [...col('f'), 'aa'];
+  return C.positionAt(r);
+};
+test('territory and area scoring', () => {
+  const pos = walls();
+  assert.equal(C.score(pos, new Set(), { komi: 6.5 }).black, 0); // not surrounded until aa is dead
+  const dead = new Set(C.regionStones(pos.board, 0, 9));
+  assert.deepEqual([...dead], [0]);
+  const t = C.score(pos, dead, { komi: 6.5 });
+  assert.deepEqual([t.black, t.white, t.result], [28, 33.5, 'W+5.5']);
+  assert.equal(t.owner[4], 0); // dame
+  const a = C.score(pos, dead, { area: true, komi: 6.5, bonus: 2 });
+  assert.deepEqual([a.black, a.white, a.result], [36, 44.5, 'W+8.5']);
+  const cap = { ...pos, captures: [0, 7, 0] };
+  assert.equal(C.score(cap, dead, { komi: 6.5 }).result, 'B+1.5');
+  assert.equal(C.score(pos, dead, { komi: 1 }).result, '0');
+});
+test('rule names', () => {
+  assert.ok(C.usesArea('Chinese') && C.usesArea('AGA') && !C.usesArea('Japanese') && !C.usesArea(''));
+  assert.deepEqual([C.handicapBonus('Chinese', 3), C.handicapBonus('AGA', 3), C.handicapBonus('Japanese', 3), C.handicapBonus('Chinese', 0)], [3, 2, 0, 0]);
+});
+test('numbered diagram: captured stones stay, retaken points become notes', () => {
+  const r = game();
+  // White takes the ko with 8, Black exchanges 9-10 elsewhere and retakes with 11.
+  let n = r;
+  for (const [c, x, y] of [[1,1,0],[2,2,0],[1,0,1],[2,3,1],[1,1,2],[2,2,2],[1,2,1],[2,1,1],[1,8,8],[2,7,7],[1,2,1]]) n = C.addMove(n, c, at(x, y));
+  n = C.addMove(n, 2, -1);
+  assert.equal(C.findConflict(r), null);
+  const line = C.lineThrough(r), all = diagram(line, 9, 1, 12);
+  assert.equal(all.stones.get(at(2, 1)).number, 7);
+  assert.equal(all.stones.get(at(1, 1)).number, 8);
+  assert.deepEqual(all.notes, ['11 at 7', '12 pass']);
+  const part = diagram(line, 9, 9, 10);
+  assert.equal(part.stones.has(at(2, 1)), false); // already captured when the diagram starts
+  assert.equal(part.stones.get(at(1, 1)).number, undefined);
+  assert.equal(part.stones.get(at(7, 7)).number, 10);
+  assert.deepEqual(part.notes, []);
+  assert.deepEqual(diagram(line, 9, 11, 11).stones.get(at(2, 1)), { color: 1, number: 11 });
 });

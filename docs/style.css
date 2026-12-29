@@ -59,6 +59,15 @@ h2 { font-size:20px; margin:0; } h3 { font-size:15px; margin:22px 0 4px; color:v
 .node circle { fill:#1b1b1b; stroke:#23201b; } .node.w circle { fill:#fff; } .node.start circle { fill:#9b9182; stroke:none; }
 .node text { fill:#fff; font-size:13px; text-anchor:middle; } .node.w text { fill:#1b1b1b; }
 .node.current circle { stroke:#d8341a; stroke-width:4; }
+#scoring p { margin:0; height:24px; line-height:24px; text-align:center; font-size:14px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+#scoring div { display:flex; gap:6px; padding:4px 8px 8px; } #scoring button { flex:1; padding:0 4px; white-space:nowrap; }
+.enter { display:grid; grid-template-columns:1fr 1fr auto; gap:10px; align-items:end; margin-top:16px; }
+.enter label { min-width:0; color:var(--soft); font-size:14px; }
+.enter input { display:block; width:100%; height:42px; margin-top:2px; padding:0 9px; font-size:16px; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px; }
+.enter input:disabled { opacity:.4; }
+#imageHint { margin:0; color:var(--soft); font-size:14px; }
+#exportDlg .enter { margin-top:8px; }
+#preview { display:block; width:100%; margin-top:14px; border:1px solid var(--line); -webkit-touch-callout:default; }
 #empty { color:var(--soft); text-align:center; }
 .cancel { background:var(--accent); border-color:var(--accent); color:#fff; }
 .danger { color:var(--accent); }

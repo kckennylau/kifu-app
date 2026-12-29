@@ -34,7 +34,18 @@ export function draw(canvas, L, view) {
     g.fillStyle = c === BLACK ? '#1b1b1b' : '#fdfcf8'; g.fill();
     g.strokeStyle = c === BLACK ? '#000' : '#55504a'; g.lineWidth = 0.8; g.stroke();
   };
-  view.board.forEach((c, p) => c && stone(p, c));
+  view.board.forEach((c, p) => {
+    if (!c) return;
+    g.globalAlpha = view.dead?.has(p) ? 0.4 : 1;
+    stone(p, c);
+    g.globalAlpha = 1;
+  });
+  (view.owner || []).forEach((c, p) => {
+    if (!c) return;
+    const [x, y] = xy(p), r = cell * 0.17;
+    g.fillStyle = c === BLACK ? '#1b1b1b' : '#fff'; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+    g.strokeStyle = '#55504a'; g.lineWidth = 0.7; g.strokeRect(x - r, y - r, 2 * r, 2 * r);
+  });
   if (view.last && view.last.p >= 0 && view.board[view.last.p]) {
     disc(view.last.p, cell * 0.24);
     g.strokeStyle = view.last.color === BLACK ? '#fff' : '#111'; g.lineWidth = 1.7; g.stroke();
