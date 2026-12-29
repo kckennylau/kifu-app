@@ -27,25 +27,31 @@
   <canvas id="board" role="img" aria-label="Go board"></canvas>
   <div id="status" role="status"></div>
   <div id="nav">
+    <button id="first" aria-label="Go to start">|◀&#xFE0E;</button>
+    <button id="back10" aria-label="Back 10 moves">−10</button>
     <button id="prev" aria-label="Previous move">◀&#xFE0E;</button>
-    <input id="slider" type="range" min="0" value="0" aria-label="Move number">
     <button id="next" aria-label="Next move">▶&#xFE0E;</button>
+    <button id="fwd10" aria-label="Forward 10 moves">+10</button>
+    <button id="last" aria-label="Go to end">▶&#xFE0E;|</button>
   </div>
   <div id="actions">
     <button id="undo">Undo</button>
     <button id="fix">Fix move</button>
     <button id="pass">Pass</button>
-    <button id="end">End</button>
+    <button id="end">Finish</button>
     <button id="place" class="primary" hidden>Place</button>
   </div>
 </main>
 <div id="toast" role="alert" hidden><span></span><button hidden></button></div>
 
 <dialog id="gamesDlg">
-  <div class="bar"><h2>Games</h2><button class="close">Done</button></div>
-  <div class="row"><button id="new" class="primary">New game</button><button id="import">Import file</button><button id="paste">Paste SGF</button></div>
+  <div class="bar"><button id="back" aria-label="Back to all games">‹ Back</button><h2 id="gamesTitle">Games</h2><button class="close">Done</button></div>
+  <div class="tools"><button id="new" class="primary">New game</button><button id="newFolder">New folder</button><button id="import">Import file</button><button id="paste">Paste SGF</button></div>
   <input id="file" type="file" multiple hidden>
-  <ul id="list"></ul>
+  <label class="sort">Order<select id="sort"><option value="manual">My order (drag ≡)</option><option value="recent">Recently used</option><option value="date">Game date</option><option value="name">Name</option></select></label>
+  <ul id="folders" class="items"></ul>
+  <ul id="list" class="items"></ul>
+  <p id="empty" hidden>No games here yet.</p>
   <h3>Move entry</h3>
   <label class="check"><input type="checkbox" id="optAbove"> Crosshair sits above my finger</label>
   <label class="check"><input type="checkbox" id="optConfirm"> Confirm each move with a Place button</label>
@@ -60,6 +66,7 @@
       <label class="check wide"><input type="checkbox" name="free"> Place handicap stones myself</label>
     </div>
     <div class="grid">
+      <label class="wide">Game name<input name="GN" autocomplete="off" placeholder="Optional"></label>
       <label>Black<input name="PB" autocomplete="off"></label><label>Rank<input name="BR" autocomplete="off"></label>
       <label>White<input name="PW" autocomplete="off"></label><label>Rank<input name="WR" autocomplete="off"></label>
       <label>Komi<input name="KM" inputmode="decimal" autocomplete="off"></label>
@@ -72,8 +79,19 @@
   </form>
 </dialog>
 
+<dialog id="itemDlg">
+  <form method="dialog">
+    <div class="bar"><h2 id="itemTitle"></h2><button type="button" class="close">Cancel</button></div>
+    <div class="grid">
+      <label class="wide">Name<input name="name" autocomplete="off"></label>
+      <label class="wide" id="itemFolder">Folder<select name="folder"></select></label>
+    </div>
+    <div class="stack"><button class="primary">Save</button><button type="button" id="itemDelete" class="danger"></button></div>
+  </form>
+</dialog>
+
 <dialog id="endDlg">
-  <div class="bar"><h2>End game</h2><button class="close">Cancel</button></div>
+  <div class="bar"><h2>Finish game</h2><button class="close">Cancel</button></div>
   <div class="stack">
     <button data-re="W+R">Black resigns</button><button data-re="B+R">White resigns</button>
     <button data-re="W+T">Black loses on time</button><button data-re="B+T">White loses on time</button>

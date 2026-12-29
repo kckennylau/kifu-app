@@ -1,20 +1,23 @@
 import * as C from './core.js';
 import { layout, draw } from './board.js';
 import * as store from './store.js';
+import { createLibrary } from './library.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('board');
-const FIELDS = ['PB', 'BR', 'PW', 'WR', 'KM', 'RU', 'EV', 'RO', 'PC', 'DT'];
+const FIELDS = ['GN', 'PB', 'BR', 'PW', 'WR', 'KM', 'RU', 'EV', 'RO', 'PC', 'DT'];
 const ERR = { occupied: 'There is already a stone there', ko: 'Ko: play elsewhere first', suicide: 'That move is suicide' };
 
-let game;            // { id, root }
+let game;            // { id, root, free, folder, order }
 let cur;             // current node
 let pos;             // position at cur
 let target = -1;     // crosshair point
 let fixing = false;  // choosing a new point for the current move
 let L;               // board layout
-const opt = { above: true, confirm: false };
+const opt = { above: true, confirm: false, sort: 'manual' };
 try { Object.assign(opt, JSON.parse(localStorage.getItem('kifu-options'))); } catch { /* defaults */ }
+
+const saveOpt = () => localStorage.setItem('kifu-options', JSON.stringify(opt));
 
 // ---------- state helpers ----------
 const prop = (k) => game.root.props[k]?.[0] || '';
@@ -34,21 +37,19 @@ function check(p) {
   return C.play({ ...b, toPlay: entryColor() }, entryColor(), p).error;
 }
 
-const nameOf = (props) => `${props.PB?.[0] || 'Black'} – ${props.PW?.[0] || 'White'}`;
 function save() {
   const idx = [];
   for (let n = cur; n.parent; n = n.parent) idx.push(n.parent.children.indexOf(n));
-  const { props } = game.root;
   const rec = {
     id: game.id, sgf: C.writeSgf(game.root), cursor: idx.reverse(), free: !!game.free, updated: Date.now(),
-    name: nameOf(props), event: props.EV?.[0] || '', date: props.DT?.[0] || '', result: props.RE?.[0] || '',
+    folder: game.folder, order: game.order, ...C.summaryOf(game.root),
   };
   localStorage.setItem('kifu-current', game.id);
   return store.put(rec).catch(() => toast('Could not save. Check that your iPhone has free space.'));
 }
 function load(rec) {
   const [root] = C.parseSgf(rec.sgf);
-  game = { id: rec.id, root, free: rec.free };
+  game = { id: rec.id, root, free: rec.free, folder: rec.folder, order: rec.order };
   cur = root;
   for (const i of rec.cursor || []) {
     if (!cur.children[i]) break;
@@ -96,24 +97,22 @@ function paint() {
 function render() {
   pos = C.positionAt(cur);
   const line = C.lineThrough(cur), at = C.pathTo(cur).length - 1;
-  $('title').textContent = prop('EV') || (prop('PB') || prop('PW') ? nameOf(game.root.props) : 'Untitled game');
+  $('title').textContent = C.titleOf(game.root.props);
   for (const [id, n, r, c] of [['pb', 'PB', 'BR', C.BLACK], ['pw', 'PW', 'WR', C.WHITE]]) {
     const el = $(id);
     el.querySelector('.name').textContent = [prop(n) || (c === C.BLACK ? 'Black' : 'White'), prop(r)].filter(Boolean).join(' ');
     el.querySelector('.cap').textContent = `${pos.captures[c]} cap.`;
     el.classList.toggle('turn', !finished() && entryColor() === c);
   }
-  $('slider').max = line.length - 1;
-  $('slider').value = at;
-  $('prev').disabled = !cur.parent;
-  $('next').disabled = !cur.children.length;
+  for (const id of ['first', 'back10', 'prev']) $(id).disabled = at === 0;
+  for (const id of ['next', 'fwd10', 'last']) $(id).disabled = at === line.length - 1;
   const m = C.moveOf(cur, size());
   $('undo').textContent = fixing ? 'Cancel' : 'Undo';
   $('undo').disabled = !fixing && (finished() || cur.children.length > 0 || (!m && !(game.free && cur.props.AB?.length)));
   $('fix').disabled = fixing || !m || m.p < 0;
   $('pass').disabled = fixing || finished() || handicapLeft() > 0;
   $('end').disabled = fixing;
-  $('end').textContent = finished() ? 'Reopen' : 'End';
+  $('end').textContent = finished() ? 'Reopen' : 'Finish';
   $('place').hidden = !opt.confirm;
   paint();
 }
@@ -212,10 +211,12 @@ $('endDlg').addEventListener('click', (e) => {
   const re = e.target.dataset?.re;
   if (re) { setProp('RE', re); $('endDlg').close(); target = -1; render(); save(); }
 });
-$('prev').onclick = () => { if (cur.parent) { goto(cur.parent); save(); } };
-$('next').onclick = () => { if (cur.children.length) { goto(cur.children[cur.sel] || cur.children[0]); save(); } };
-$('slider').oninput = (e) => goto(C.lineThrough(cur)[+e.target.value]);
-$('slider').onchange = () => save();
+for (const [id, by] of [['first', -Infinity], ['back10', -10], ['prev', -1], ['next', 1], ['fwd10', 10], ['last', Infinity]])
+  $(id).onclick = () => {
+    const line = C.lineThrough(cur), at = C.pathTo(cur).length - 1;
+    goto(line[Math.max(0, Math.min(line.length - 1, at + by))]);
+    save();
+  };
 addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]') || e.target.tagName === 'INPUT') return;
   if (e.key === 'ArrowLeft') $('prev').click();
@@ -224,9 +225,13 @@ addEventListener('keydown', (e) => {
 
 // ---------- game details ----------
 let creating = false;
+const today = () => {
+  const d = new Date();
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((v) => String(v).padStart(2, '0')).join('-');
+};
 function showInfo(isNew) {
   creating = isNew;
-  const f = $('infoDlg').querySelector('form'), d = new Date();
+  const f = $('infoDlg').querySelector('form');
   $('infoTitle').textContent = isNew ? 'New game' : 'Game details';
   $('infoOk').textContent = isNew ? 'Start' : 'Save';
   $('newOnly').hidden = !isNew;
@@ -234,7 +239,7 @@ function showInfo(isNew) {
   for (const k of FIELDS) f.elements[k].value = isNew ? '' : prop(k);
   if (isNew) {
     f.elements.KM.value = '6.5';
-    f.elements.DT.value = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((v) => String(v).padStart(2, '0')).join('-');
+    f.elements.DT.value = today();
   }
   $('infoDlg').showModal();
 }
@@ -247,7 +252,7 @@ $('infoDlg').querySelector('form').onsubmit = (e) => {
   const v = e.target.elements;
   if (creating) {
     const root = C.makeNode(null, { GM: ['1'], FF: ['4'], CA: ['UTF-8'], AP: ['Kifu'], SZ: [v.SZ.value] });
-    game = { id: store.newId(), root, free: v.free.checked };
+    game = { id: store.newId(), root, free: v.free.checked, folder: library.folder(), order: -Date.now() };
     cur = root; fixing = false; target = -1;
     const ha = +v.HA.value;
     if (ha) {
@@ -262,34 +267,37 @@ $('infoDlg').querySelector('form').onsubmit = (e) => {
 $('title').onclick = () => showInfo(false);
 
 // ---------- game list, import, export ----------
-async function showGames() {
-  const list = $('list');
-  list.replaceChildren(...(await store.all()).map((g) => {
-    const li = document.createElement('li'), open = document.createElement('button'), del = document.createElement('button');
-    const b = document.createElement('b'), s = document.createElement('small');
-    b.textContent = g.name;
-    s.textContent = [g.event, g.date, g.result || 'In progress'].filter(Boolean).join(' · ');
-    open.className = 'open'; open.append(b, s);
-    open.onclick = () => { load(g); $('gamesDlg').close(); };
-    del.className = 'del'; del.textContent = 'Delete';
-    del.onclick = async () => {
-      if (!confirm(`Delete ${g.name}? This cannot be undone.`)) return;
-      await store.remove(g.id);
-      const rest = await store.all();
-      if (g.id === game.id) { if (rest.length) load(rest[0]); else await firstGame(); }
-      showGames();
-    };
-    li.classList.toggle('current', g.id === game.id);
-    li.append(open, del);
-    return li;
-  }));
+const library = createLibrary({
+  opt, saveOpt,
+  currentId: () => game.id,
+  openGame: load,
+  async updateGame(rec, name, folder) {
+    const move = folder === (rec.folder || null) ? {} : { folder, order: -Date.now() };
+    if (rec.id === game.id) {
+      setProp('GN', name); Object.assign(game, move); render();
+      return save();
+    }
+    const [root] = C.parseSgf(rec.sgf);
+    if (name) root.props.GN = [name]; else delete root.props.GN;
+    return store.patchGames([[rec.id, { sgf: C.writeSgf(root), ...C.summaryOf(root), ...move }]]);
+  },
+  async deleteGame(rec) {
+    await store.remove(rec.id);
+    if (rec.id !== game.id) return;
+    const rest = await store.all();
+    if (rest.length) load(rest[0]); else await firstGame();
+  },
+  // The open game is saved whole, so it must know its new place too.
+  reordered(list) { for (const [id, { order }] of list) if (id === game.id) game.order = order; },
+});
+$('games').onclick = async () => {
   $('optAbove').checked = opt.above; $('optConfirm').checked = opt.confirm;
-  if (!$('gamesDlg').open) $('gamesDlg').showModal();
-}
-$('games').onclick = async () => { await save(); showGames(); };
+  await save();
+  library.show(game.folder);
+};
 $('new').onclick = () => showInfo(true);
 for (const [id, k] of [['optAbove', 'above'], ['optConfirm', 'confirm']])
-  $(id).onchange = (e) => { opt[k] = e.target.checked; localStorage.setItem('kifu-options', JSON.stringify(opt)); target = -1; render(); };
+  $(id).onchange = (e) => { opt[k] = e.target.checked; saveOpt(); target = -1; render(); };
 
 async function importTexts(items) {
   let last = null, count = 0; const failed = [];
@@ -297,10 +305,9 @@ async function importTexts(items) {
     try {
       for (const root of C.parseSgf(text)) {
         root.props.CA = ['UTF-8']; // we always write UTF-8
-        const { props } = root;
         last = {
-          id: store.newId(), sgf: C.writeSgf(root), cursor: [], updated: Date.now() + count, name: nameOf(props),
-          event: props.EV?.[0] || '', date: props.DT?.[0] || '', result: props.RE?.[0] || '',
+          id: store.newId(), sgf: C.writeSgf(root), cursor: [], updated: Date.now() + count,
+          folder: library.folder(), order: count - Date.now(), ...C.summaryOf(root),
         };
         await store.put(last); count++;
       }
@@ -323,7 +330,7 @@ $('paste').onclick = async () => {
 };
 $('share').onclick = async () => {
   const p = game.root.props, sgf = C.writeSgf(game.root);
-  const name = [p.DT?.[0], p.PB?.[0] || 'Black', 'vs', p.PW?.[0] || 'White'].filter(Boolean).join(' ').replace(/[\\/:*?"<>|\n]/g, '-') + '.sgf';
+  const name = (p.GN?.[0]?.trim() || [p.DT?.[0], p.PB?.[0] || 'Black', 'vs', p.PW?.[0] || 'White'].filter(Boolean).join(' ')).replace(/[\\/:*?"<>|\n]/g, '-') + '.sgf';
   for (const type of ['application/x-go-sgf', 'text/plain']) {
     const files = [new File([sgf], name, { type })];
     if (!navigator.canShare?.({ files })) continue;
@@ -338,8 +345,8 @@ for (const b of document.querySelectorAll('.close')) b.onclick = () => b.closest
 
 // ---------- start ----------
 async function firstGame() {
-  const root = C.makeNode(null, { GM: ['1'], FF: ['4'], CA: ['UTF-8'], AP: ['Kifu'], SZ: ['19'], KM: ['6.5'] });
-  game = { id: store.newId(), root }; cur = root;
+  const root = C.makeNode(null, { GM: ['1'], FF: ['4'], CA: ['UTF-8'], AP: ['Kifu'], SZ: ['19'], KM: ['6.5'], DT: [today()] });
+  game = { id: store.newId(), root, folder: null, order: -Date.now() }; cur = root;
   resize(); await save();
 }
 async function start() {

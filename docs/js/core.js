@@ -173,6 +173,19 @@ export function handicapPoints(size, n) {
   return pts.map(([x, y]) => y * size + x);
 }
 
+// ---------- names ----------
+export const playersOf = (props) =>
+  props.PB?.[0] || props.PW?.[0] ? `${props.PB?.[0] || 'Black'} – ${props.PW?.[0] || 'White'}` : '';
+export const titleOf = (props) => props.GN?.[0]?.trim() || playersOf(props) || 'Untitled game';
+// What the game list needs to know, kept beside the SGF so it need not be parsed.
+export function summaryOf({ props }) {
+  const gameName = props.GN?.[0]?.trim() || '';
+  return {
+    name: titleOf(props), gameName, players: gameName ? playersOf(props) : '',
+    event: props.EV?.[0] || '', date: props.DT?.[0] || '', result: props.RE?.[0] || '',
+  };
+}
+
 // ---------- SGF ----------
 const esc = (v) => String(v).replace(/[\\\]]/g, '\\$&');
 export function writeSgf(root) {
