@@ -8,7 +8,7 @@ export function layout(canvas, cssSize, n) {
   return { cssSize, dpr, n, cell, m: cell * 0.55 };
 }
 
-// view: { board, last, target, targetColor, legal, branches, moving }
+// view: { board, last, target, targetColor, branches, moving }
 export function draw(canvas, L, view) {
   const g = canvas.getContext('2d'), { cell, m, n } = L;
   const xy = (p) => [m + (p % n) * cell, m + Math.floor(p / n) * cell];
@@ -42,14 +42,11 @@ export function draw(canvas, L, view) {
     if (p < 0) continue;
     disc(p, cell * 0.2); g.fillStyle = 'rgba(30,80,150,.75)'; g.fill();
   }
+  // The stone being corrected keeps a red ring until its new point is confirmed.
   if (view.moving >= 0) {
     g.globalAlpha = 0.45; stone(view.moving, view.targetColor); g.globalAlpha = 1;
+    disc(view.moving, cell * 0.475);
+    g.strokeStyle = '#a8321f'; g.lineWidth = 2; g.stroke();
   }
-  if (view.target >= 0) {
-    const [x, y] = xy(view.target);
-    g.strokeStyle = view.legal ? '#a8321f' : '#77706a';
-    g.lineWidth = 2;
-    g.beginPath(); g.moveTo(0, y); g.lineTo(L.cssSize, y); g.moveTo(x, 0); g.lineTo(x, L.cssSize); g.stroke();
-    if (view.legal) { stone(view.target, view.targetColor); disc(view.target, cell * 0.475); g.strokeStyle = '#a8321f'; g.lineWidth = 2; g.stroke(); }
-  }
+  if (view.target >= 0) { g.globalAlpha = 0.55; stone(view.target, view.targetColor); g.globalAlpha = 1; }
 }

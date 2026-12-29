@@ -11,10 +11,10 @@ const ERR = { occupied: 'There is already a stone there', ko: 'Ko: play elsewher
 let game;            // { id, root, free, folder, order }
 let cur;             // current node
 let pos;             // position at cur
-let target = -1;     // crosshair point
+let target = -1;     // point of the see-through stone, waiting for a second tap
 let fixing = false;  // choosing a new point for the current move
 let L;               // board layout
-const opt = { above: true, confirm: false, sort: 'manual' };
+const opt = { sort: 'manual' };
 try { Object.assign(opt, JSON.parse(localStorage.getItem('kifu-options'))); } catch { /* defaults */ }
 
 const saveOpt = () => localStorage.setItem('kifu-options', JSON.stringify(opt));
@@ -76,23 +76,21 @@ function resize() {
 }
 function paint() {
   const s = size(), b = base(), m = C.moveOf(cur, s);
-  const err = target >= 0 ? check(target) : null;
   draw(canvas, L, {
-    board: b.board, last: b.last, target, targetColor: entryColor(), legal: !err,
+    board: b.board, last: b.last, target, targetColor: entryColor(),
     branches: !fixing && cur.children.length > 1 ? cur.children.map((c) => C.moveOf(c, s)?.p ?? -1) : [],
     moving: fixing ? m.p : -1,
   });
   const st = $('status'), left = handicapLeft();
   let text;
-  if (target >= 0) text = err ? `${C.label(target, s)}: ${ERR[err]}` : C.label(target, s);
+  if (target >= 0) text = `${C.label(target, s)}: tap again to place`;
   else if (fixing) text = `Move ${pos.moveNumber} (${C.label(m.p, s)}): choose the correct point`;
   else if (pos.error) text = `Move ${pos.moveNumber} at ${C.label(m.p, s)} is illegal. Tap Fix move.`;
   else if (left) text = `Place ${left} more handicap stone${left > 1 ? 's' : ''}`;
   else text = (pos.moveNumber ? `Move ${pos.moveNumber}${m ? ' · ' + C.label(m.p, s) : ''}` : 'Start of game')
     + (finished() ? ` · Result ${prop('RE')}` : '');
   st.textContent = text;
-  st.classList.toggle('warn', !!err || !!pos.error || fixing);
-  $('place').disabled = target < 0 || !!err;
+  st.classList.toggle('warn', !!pos.error || fixing);
 }
 function render() {
   pos = C.positionAt(cur);
@@ -113,7 +111,6 @@ function render() {
   $('pass').disabled = fixing || finished() || handicapLeft() > 0;
   $('end').disabled = fixing;
   $('end').textContent = finished() ? 'Reopen' : 'Finish';
-  $('place').hidden = !opt.confirm;
   paint();
 }
 
@@ -131,8 +128,6 @@ function toast(msg, action, fn) {
 // ---------- entering moves ----------
 function commit(p) {
   target = -1;
-  const err = check(p);
-  if (err) { toast(ERR[err]); paint(); return; }
   if (fixing) return applyFix(p);
   if (handicapLeft()) (cur.props.AB ||= []).push(C.toSgf(p, size()));
   else advance(p);
@@ -154,39 +149,43 @@ function applyFix(p) {
   else toast(`Move ${number} is now ${C.label(p, size())}`, 'Undo', undo);
 }
 
+// The first tap shows a see-through stone, a second tap on it places the move.
+// Tapping or sliding elsewhere moves it; sliding off the board clears it.
 function pointAt(e) {
-  const r = canvas.getBoundingClientRect();
-  const lift = opt.above && e.pointerType !== 'mouse' ? 56 : 0;
-  const x = (e.clientX - r.left - L.m) / L.cell, y = (e.clientY - r.top - lift - L.m) / L.cell, n = L.n;
-  // Sliding well off the board cancels.
+  const r = canvas.getBoundingClientRect(), n = L.n;
+  const x = (e.clientX - r.left - L.m) / L.cell, y = (e.clientY - r.top - L.m) / L.cell;
   if (x < -1.5 || y < -1.5 || x > n + 0.5 || y > n + 0.5) return -1;
   const c = (v) => Math.max(0, Math.min(n - 1, Math.round(v)));
   return c(y) * n + c(x);
 }
-let pointer = null;
+let pointer = null, confirming = false;
 canvas.addEventListener('pointerdown', (e) => {
   if (pointer !== null || e.button > 0) return;
   if (finished() && !fixing) return toast('This game is finished. Tap Reopen to add moves.');
   pointer = e.pointerId;
   canvas.setPointerCapture(pointer);
-  target = pointAt(e); paint();
+  const p = pointAt(e);
+  confirming = p >= 0 && p === target;
+  target = p; paint();
 });
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerId !== pointer) return;
   const p = pointAt(e);
-  if (p !== target) { target = p; paint(); }
+  if (p !== target) { target = p; confirming = false; paint(); }
 });
 canvas.addEventListener('pointerup', (e) => {
   if (e.pointerId !== pointer) return;
   pointer = null;
-  if (target >= 0 && !opt.confirm) commit(target); else paint();
+  if (target < 0) return;
+  if (confirming) return commit(target);
+  const err = check(target);
+  if (err) { target = -1; toast(ERR[err]); paint(); }
 });
 canvas.addEventListener('pointercancel', (e) => {
   if (e.pointerId === pointer) { pointer = null; target = -1; paint(); }
 });
 for (const t of ['touchstart', 'touchmove']) canvas.addEventListener(t, (e) => e.preventDefault(), { passive: false });
 
-$('place').onclick = () => target >= 0 && commit(target);
 $('pass').onclick = () => {
   const two = pos.last?.p === -1;
   advance(-1); target = -1; render(); save();
@@ -291,13 +290,10 @@ const library = createLibrary({
   reordered(list) { for (const [id, { order }] of list) if (id === game.id) game.order = order; },
 });
 $('games').onclick = async () => {
-  $('optAbove').checked = opt.above; $('optConfirm').checked = opt.confirm;
   await save();
   library.show(game.folder);
 };
 $('new').onclick = () => showInfo(true);
-for (const [id, k] of [['optAbove', 'above'], ['optConfirm', 'confirm']])
-  $(id).onchange = (e) => { opt[k] = e.target.checked; saveOpt(); target = -1; render(); };
 
 async function importTexts(items) {
   let last = null, count = 0; const failed = [];
