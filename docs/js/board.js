@@ -1,5 +1,7 @@
 import { BLACK, starPoints } from './core.js';
 
+export const branchLetter = (i) => String.fromCharCode(65 + (i % 26));
+
 export function layout(canvas, cssSize, n) {
   const dpr = window.devicePixelRatio || 1;
   canvas.width = canvas.height = Math.round(cssSize * dpr);
@@ -37,11 +39,15 @@ export function draw(canvas, L, view) {
     disc(view.last.p, cell * 0.24);
     g.strokeStyle = view.last.color === BLACK ? '#fff' : '#111'; g.lineWidth = 1.7; g.stroke();
   }
-  // Other continuations already recorded from here.
-  for (const p of view.branches || []) {
-    if (p < 0) continue;
-    disc(p, cell * 0.2); g.fillStyle = 'rgba(30,80,150,.75)'; g.fill();
-  }
+  // Where lines split, each recorded continuation gets a letter.
+  (view.branches || []).forEach((p, i) => {
+    if (p < 0) return;
+    const [x, y] = xy(p);
+    disc(p, cell * 0.46); g.fillStyle = '#1f5596'; g.fill();
+    g.fillStyle = '#fff'; g.font = `bold ${cell * 0.66}px -apple-system, sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(branchLetter(i), x, y + cell * 0.04);
+  });
   // The stone being corrected keeps a red ring until its new point is confirmed.
   if (view.moving >= 0) {
     g.globalAlpha = 0.45; stone(view.moving, view.targetColor); g.globalAlpha = 1;

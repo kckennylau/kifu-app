@@ -139,6 +139,24 @@ export function removeNode(node) {
   par.sel = 0;
   return par;
 }
+// The first node of the innermost branch holding `node`, or null on the main line.
+export function branchStart(node) {
+  for (let n = node; n.parent; n = n.parent) if (n.parent.children[0] !== n) return n;
+  return null;
+}
+// Reorders children so that `node` lies on the main line.
+export function makeMain(node) {
+  for (let n = node; n.parent; n = n.parent) {
+    const kids = n.parent.children;
+    kids.unshift(...kids.splice(kids.indexOf(n), 1));
+    n.parent.sel = 0;
+  }
+}
+export function countMoves(node) {
+  let count = 0;
+  for (const stack = [node]; stack.length; count++) stack.push(...stack.pop().children);
+  return count;
+}
 export function relocate(node, p) {
   const key = node.props.B ? 'B' : 'W';
   node.props[key] = [toSgf(p, sizeOf(rootOf(node)))];

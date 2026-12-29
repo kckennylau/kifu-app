@@ -1,5 +1,6 @@
 import * as C from './core.js';
-import { layout, draw } from './board.js';
+import { layout, draw, branchLetter } from './board.js';
+import { drawTree } from './tree.js';
 import * as store from './store.js';
 import { createLibrary } from './library.js';
 
@@ -28,6 +29,8 @@ const handicapLeft = () => {
   return Math.max(0, (parseInt(prop('HA'), 10) || 0) - (cur.props.AB?.length || 0));
 };
 const finished = () => !!prop('RE');
+// A finished game can still be branched, but its own last move is protected.
+const locked = () => finished() && !cur.children.length && !C.branchStart(cur);
 // The position that a new stone would be added to.
 const base = () => (fixing ? C.positionAt(cur.parent) : pos);
 const entryColor = () => (fixing ? C.moveOf(cur, size()).color : handicapLeft() ? C.BLACK : pos.toPlay);
@@ -88,7 +91,8 @@ function paint() {
   else if (pos.error) text = `Move ${pos.moveNumber} at ${C.label(m.p, s)} is illegal. Tap Fix move.`;
   else if (left) text = `Place ${left} more handicap stone${left > 1 ? 's' : ''}`;
   else text = (pos.moveNumber ? `Move ${pos.moveNumber}${m ? ' · ' + C.label(m.p, s) : ''}` : 'Start of game')
-    + (finished() ? ` · Result ${prop('RE')}` : '');
+    + (C.branchStart(cur) ? ' · in a branch' : finished() ? ` · Result ${prop('RE')}` : '')
+    + (cur.children.length > 1 ? ` · tap ${cur.children.map((_, i) => branchLetter(i)).join('/')}` : '');
   st.textContent = text;
   st.classList.toggle('warn', !!pos.error || fixing);
 }
@@ -100,15 +104,16 @@ function render() {
     const el = $(id);
     el.querySelector('.name').textContent = [prop(n) || (c === C.BLACK ? 'Black' : 'White'), prop(r)].filter(Boolean).join(' ');
     el.querySelector('.cap').textContent = `${pos.captures[c]} cap.`;
-    el.classList.toggle('turn', !finished() && entryColor() === c);
+    el.classList.toggle('turn', !locked() && entryColor() === c);
   }
   for (const id of ['first', 'back10', 'prev']) $(id).disabled = at === 0;
   for (const id of ['next', 'fwd10', 'last']) $(id).disabled = at === line.length - 1;
   const m = C.moveOf(cur, size());
   $('undo').textContent = fixing ? 'Cancel' : 'Undo';
-  $('undo').disabled = !fixing && (finished() || cur.children.length > 0 || (!m && !(game.free && cur.props.AB?.length)));
+  $('undo').disabled = !fixing && (locked() || cur.children.length > 0 || (!m && !(game.free && cur.props.AB?.length)));
   $('fix').disabled = fixing || !m || m.p < 0;
-  $('pass').disabled = fixing || finished() || handicapLeft() > 0;
+  $('pass').disabled = fixing || locked() || handicapLeft() > 0;
+  $('tree').disabled = fixing;
   $('end').disabled = fixing;
   $('end').textContent = finished() ? 'Reopen' : 'Finish';
   paint();
@@ -136,7 +141,7 @@ function commit(p) {
 function advance(p) {
   const had = cur.children.length, before = cur;
   cur = C.addMove(cur, pos.toPlay, p);
-  if (had && before.children.length > had) toast('Started a new branch. The original line is kept.');
+  if (had && before.children.length > had) toast('New branch started. Tap Tree to switch between branches.');
 }
 function applyFix(p) {
   const old = C.moveOf(cur, size()).p, number = pos.moveNumber;
@@ -161,7 +166,7 @@ function pointAt(e) {
 let pointer = null, confirming = false;
 canvas.addEventListener('pointerdown', (e) => {
   if (pointer !== null || e.button > 0) return;
-  if (finished() && !fixing) return toast('This game is finished. Tap Reopen to add moves.');
+  if (locked() && !fixing) return toast('Game finished. Go back to try a branch, or tap Reopen.');
   pointer = e.pointerId;
   canvas.setPointerCapture(pointer);
   const p = pointAt(e);
@@ -177,6 +182,10 @@ canvas.addEventListener('pointerup', (e) => {
   if (e.pointerId !== pointer) return;
   pointer = null;
   if (target < 0) return;
+  if (!fixing && cur.children.length > 1) { // lettered continuations need only one tap
+    const next = cur.children.find((c) => C.moveOf(c, size())?.p === target);
+    if (next) { goto(next); save(); return; }
+  }
   if (confirming) return commit(target);
   const err = check(target);
   if (err) { target = -1; toast(ERR[err]); paint(); }
@@ -189,9 +198,9 @@ for (const t of ['touchstart', 'touchmove', 'touchend']) canvas.addEventListener
 for (const t of ['dblclick', 'gesturestart']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
 
 $('pass').onclick = () => {
-  const two = pos.last?.p === -1;
+  const two = pos.last?.p === -1 && !finished();
   advance(-1); target = -1; render(); save();
-  if (two) $('endDlg').showModal();
+  if (two && !C.branchStart(cur)) $('endDlg').showModal();
 };
 $('undo').onclick = () => {
   if (fixing) { fixing = false; target = -1; return render(); }
@@ -202,6 +211,23 @@ $('undo').onclick = () => {
     target = -1; render();
   }
   save();
+};
+function showTree() {
+  const branch = C.branchStart(cur);
+  $('treeHint').textContent = branch ? 'You are in a branch. Tap any move to go there.' : 'You are on the main line. Tap any move to go there.';
+  $('mainLine').disabled = $('delBranch').disabled = !branch;
+  if (!$('treeDlg').open) $('treeDlg').showModal();
+  drawTree($('treeBox'), cur, (node) => { goto(node); save(); $('treeDlg').close(); });
+}
+$('tree').onclick = showTree;
+$('mainLine').onclick = () => {
+  if (finished() && !confirm('This replaces the recorded game line with this branch. The old line is kept as a branch. Continue?')) return;
+  C.makeMain(cur); goto(cur); save(); showTree();
+};
+$('delBranch').onclick = () => {
+  const start = C.branchStart(cur), n = C.countMoves(start);
+  if (!confirm(`Delete this branch (${n} move${n === 1 ? '' : 's'})? This cannot be undone.`)) return;
+  goto(C.removeNode(start)); save(); showTree();
 };
 $('fix').onclick = () => { fixing = true; target = -1; render(); };
 $('end').onclick = () => {

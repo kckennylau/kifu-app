@@ -39,6 +39,7 @@
     <button id="fix">Fix move</button>
     <button id="pass">Pass</button>
     <button id="end">Finish</button>
+    <button id="tree">Tree</button>
   </div>
 </main>
 <div id="toast" role="alert" hidden><span></span><button hidden></button></div>
@@ -73,6 +74,13 @@
     <datalist id="rules"><option>Japanese</option><option>Chinese</option><option>AGA</option><option>NZ</option></datalist>
     <button type="button" class="close cancel big">Cancel</button>
   </form>
+</dialog>
+
+<dialog id="treeDlg">
+  <div class="bar"><h2>Branches</h2><button class="close">Done</button></div>
+  <p id="treeHint"></p>
+  <div class="tools"><button id="mainLine">Make main line</button><button id="delBranch" class="danger">Delete branch</button></div>
+  <div id="treeBox"></div>
 </dialog>
 
 <dialog id="itemDlg">

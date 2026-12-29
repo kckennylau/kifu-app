@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../docs/js/core.js';
+import { layoutTree } from '../docs/js/tree.js';
 
 const game = (size = 9) => C.makeNode(null, { GM: ['1'], SZ: [String(size)] });
 const at = (x, y, s = 9) => y * s + x;
@@ -70,4 +71,35 @@ test('long games do not overflow the stack', () => {
   const r = game(19); let n = r;
   for (let i = 0; i < 20000; i++) n = C.makeNode(n, { B: [''] });
   assert.equal(C.lineThrough(C.parseSgf(C.writeSgf(r))[0]).length, 20001);
+});
+test('tree layout never overlaps, and connecting lines never cross a move', () => {
+  let seed = 7;
+  const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  for (let round = 0; round < 40; round++) {
+    const all = [game()];
+    for (let i = 0; i < 60; i++) all.push(C.makeNode(all[rnd(3) ? all.length - 1 : rnd(all.length)], { B: ['aa'] }));
+    const items = layoutTree(all[0]), cells = new Set(items.map((i) => `${i.row},${i.col}`));
+    assert.equal(items.length, 61);
+    assert.equal(cells.size, 61);
+    const at = new Map(items.map((i) => [i.node, i]));
+    for (const i of items) {
+      const p = at.get(i.node.parent);
+      if (!p) continue;
+      assert.equal(i.row, p.row + 1);
+      assert.equal(i.number, p.number + 1);
+      for (let c = p.col + 1; c <= i.col; c++) assert.ok(!cells.has(`${p.row},${c}`));
+    }
+  }
+});
+test('branches: find, promote, delete', () => {
+  const r = game(), end = seq(r, [10, 20, 30]), fork = r.children[0];
+  const alt = seq(fork, [40, 50]);
+  assert.equal(C.branchStart(end), null);
+  assert.equal(C.branchStart(alt), fork.children[1]);
+  assert.equal(C.countMoves(C.branchStart(alt)), 2);
+  C.makeMain(alt);
+  assert.equal(C.branchStart(alt), null);
+  assert.equal(C.branchStart(end), fork.children[1]);
+  assert.equal(C.removeNode(C.branchStart(end)), fork);
+  assert.equal(fork.children.length, 1);
 });
